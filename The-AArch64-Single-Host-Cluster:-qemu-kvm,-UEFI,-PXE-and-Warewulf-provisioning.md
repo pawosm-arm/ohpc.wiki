@@ -1618,7 +1618,63 @@ Total elapsed time                                          : 429.35 s
 
 ### Prepare bootloader image
 
-TBD
+Install bootloader package and copy bootloader image (_grubaa64.efi_) to _/tftpboot_:
+```
+[root@centos-master ~]# yum install grub2-efi
+.
+.
+.
+Complete!
+[root@centos-master ~]# rpm -ql grub2-efi
+/boot/efi/EFI/centos
+/boot/efi/EFI/centos/fonts
+/boot/efi/EFI/centos/fonts/unicode.pf2
+/boot/efi/EFI/centos/gcdaa64.efi
+/boot/efi/EFI/centos/grub.cfg
+/boot/efi/EFI/centos/grubaa64.efi
+/boot/efi/EFI/centos/grubenv
+/boot/grub2/grubenv
+/etc/grub2-efi.cfg
+/usr/share/doc/grub2-efi-2.02
+/usr/share/doc/grub2-efi-2.02/COPYING
+[root@centos-master ~]# file /boot/efi/EFI/centos/grubaa64.efi
+/boot/efi/EFI/centos/grubaa64.efi: PE32+ executable (EFI application) Unknown processor type 0xaa64 (stripped to external PDB), for MS Windows
+[root@centos-master ~]# cp /boot/efi/EFI/centos/grubaa64.efi /tftpboot
+[root@centos-master ~]# chmod 0644 /boot/efi/EFI/centos/grubaa64.efi
+[root@centos-master ~]#
+```
+Create _/tftpboot/grub.cfg_ file with configuration for this image:
+```
+echo Now booting ${net_efinet0_hostname} with Warewulf bootstrap
+echo Loading kernel...
+linux (tftp)/warewulf/bootstrap/6/kernel ro wwhostname=$net_efinet0_hostname quiet wwmaster=$net_default_server wwnetdev=eth0
+echo Done!
+echo Loading initrd...
+initrd (tftp)/warewulf/bootstrap/6/initfs.gz
+echo Done!
+boot
+```
+Edit /etc/warewulf/dhcpd-template.conf file and change 'filename "/warewulf/lpxelinux.0";' to 'filename "grubaa64.efi";', e.g.:
+```
+.
+.
+.
+# Ethernet Clients
+} else {
+    if option architecture-type = 00:09 {
+        filename "/warewulf/syslinux64.efi";
+    } elsif option architecture-type = 00:07 {
+        filename "/warewulf/syslinux64.efi";
+    } elsif option architecture-type = 00:06 {
+        filename "/warewulf/syslinux32.efi";
+    } else {
+        filename "grubaa64.efi";
+    }
+}
+.
+.
+.
+```
 
 ### Register nodes for provisioning
 
