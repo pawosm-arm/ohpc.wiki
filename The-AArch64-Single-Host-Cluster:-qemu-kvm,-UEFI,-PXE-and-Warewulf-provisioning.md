@@ -1215,3 +1215,84 @@ Update _/etc/hosts_ file:
 ```
 
 Note: This configuration should survive reboot.
+
+## Install OpenHPC (with Warewulf setup for master node)
+
+Let's install OpenHPC repository in _master node_ virtual machine (adjust **CentOS** version in the URL) with **ohpc-base** and **ohpc-warewulf**:
+```
+[root@localhost ~]# rpm -ivh https://github.com/openhpc/ohpc/releases/download/v1.3.GA/ohpc-release-1.3-1.el7.aarch64.rpm
+Retrieving https://github.com/openhpc/ohpc/releases/download/v1.3.GA/ohpc-release-1.3-1.el7.aarch64.rpm
+Preparing...                          ################################# [100%]
+Updating / installing...
+   1:ohpc-release-1.3-1.el7           ################################# [100%]
+[root@localhost ~]# yum -y groupinstall ohpc-base
+[root@localhost ~]# yum -y groupinstall ohpc-warewulf
+[root@localhost ~]#
+```
+
+Note: The **epel-release** package should be already installed before you install OpenHPC repository metadata.
+
+Before we start any of the services, the host name must be set properly, otherwise **SLURM** will not work:
+```
+[root@localhost ~]# hostnamectl set-hostname centos-master
+[root@localhost ~]#
+```
+Quit the shell session and login again so the fresh shell session could use the proper host name.
+Enable **database server** and **http server**:
+```
+[root@centos-master ~]# systemctl enable mariadb.service
+[root@centos-master ~]# systemctl restart mariadb.service
+[root@centos-master ~]# systemctl enable httpd.service
+[root@centos-master ~]# systemctl restart httpd.service
+[root@centos-master ~]#
+```
+
+### Build initial minimal rootfs image for the compute (slave) node
+
+Populate directory structure on the master host that will represent the rootfs of the slave host (using _/usr/libexec/warewulf/wwmkchroot/centos-7.tmpl_ template):
+```
+[root@centos-master ~]# export CHROOT=/opt/ohpc/admin/images/centos7.3
+[root@centos-master ~]# YUM_MIRROR=http://mirror.centos.org/altarch/7/os/aarch64 wwmkchroot centos-7 $CHROOT
+.
+.
+.
+Complete!
+[root@centos-master ~]#
+[root@centos-master ~]# yum -y --installroot=$CHROOT groupinstall ohpc-base-compute
+.
+.
+.
+Complete!
+[root@centos-master ~]# cp -p /etc/resolv.conf $CHROOT/etc/resolv.conf
+[root@centos-master ~]# yum -y --installroot=$CHROOT groupinstall ohpc-slurm-client
+.
+.
+.
+Complete!
+[root@centos-master ~]# yum -y --installroot=$CHROOT install ntp
+.
+.
+.
+Complete!
+[root@centos-master ~]# yum -y --installroot=$CHROOT install kernel
+.
+.
+.
+Complete!
+[root@centos-master ~]# yum -y --installroot=$CHROOT install lmod-ohpc
+.
+.
+.
+Complete!
+[root@centos-master ~]# yum -y --installroot=$CHROOT install opensm-libs
+.
+.
+.
+Complete!
+[root@centos-master ~]# yum -y --installroot=$CHROOT install libibverbs
+.
+.
+.
+Complete!
+[root@centos-master ~]#
+```
