@@ -880,3 +880,338 @@ Removed symlink /etc/systemd/system/basic.target.wants/firewalld.service.
 [root@localhost ~]#
 ```
 With firewall rules wiped out, 'iptables-save' should produce empty output.
+
+## Create slave VMs
+
+Now it's time to create a slave VMs. Since we plan to create more of them, it's better to use 'virt-clone' instead of 'virt-install'.
+
+In your _host machine_ create _/tmp/netbooted.xml_ file with the following content:
+```
+<domain type='kvm' id='0'>
+  <name>netbooted</name>
+  <uuid>6bfb1d21-1a6d-4027-ba9c-0ba8dfa2dd7d</uuid>
+  <memory unit='KiB'>4194304</memory>
+  <currentMemory unit='KiB'>2097152</currentMemory>
+  <vcpu placement='static'>2</vcpu>
+  <resource>
+    <partition>/machine</partition>
+  </resource>
+  <os>
+    <type arch='aarch64' machine='virt'>hvm</type>
+    <loader readonly='yes' type='rom'>/usr/share/edk2.git/aarch64/QEMU_EFI.fd</loader>
+    <nvram template='/usr/share/edk2.git/aarch64/QEMU_VARS.fd'/>
+    <boot dev='network'/>
+  </os>
+  <features>
+    <acpi/>
+    <apic/>
+    <pae/>
+  </features>
+  <cpu mode='host-passthrough'/>
+  <clock offset='utc'/>
+  <on_poweroff>destroy</on_poweroff>
+  <on_reboot>restart</on_reboot>
+  <on_crash>restart</on_crash>
+  <devices>
+    <emulator>/usr/bin/qemu-system-aarch64</emulator>
+    <interface type='bridge'>
+      <mac address='de:ad:be:ef:00:00'/>
+      <source bridge='br1'/>
+      <target dev='vnet2'/>
+      <model type='virtio'/>
+      <alias name='net0'/>
+      <address type='virtio-mmio'/>
+    </interface>
+    <serial type='pty'>
+      <source path='/dev/pts/3'/>
+      <target port='0'/>
+      <alias name='serial0'/>
+    </serial>
+    <console type='pty' tty='/dev/pts/3'>
+      <source path='/dev/pts/3'/>
+      <target type='serial' port='0'/>
+      <alias name='serial0'/>
+    </console>
+  </devices>
+  <seclabel type='dynamic' model='selinux' relabel='yes'>
+    <label>system_u:system_r:svirt_t:s0:c362,c960</label>
+    <imagelabel>system_u:object_r:svirt_image_t:s0:c362,c960</imagelabel>
+  </seclabel>
+</domain>
+```
+
+Note: Don't reduce the amount of VM memory, with _warewulf_ provisioning _wget_ will fail silently at _initramfs_ stage when there's not enough ramdisk space causing mysterious problems. The 4194304 value turned out to be sufficient for the experiments.
+
+Note: The configuration file above does not define any storage for this slave VM!
+
+Execute (**as root**) 'virt-clone' command as follows:
+```
+# virt-clone --original-xml /tmp/netbooted.xml --name netbooted1
+ 
+Clone 'netbooted1' created successfully.
+ 
+# virsh list --all
+ Id    Name                           State
+----------------------------------------------------
+ 25    centos-master                  running
+ -     netbooted1                     shut off
+```
+Have a quick look at the new VM configuration XML:
+```
+# virsh dumpxml netbooted1
+<domain type='kvm'>
+  <name>netbooted1</name>
+  <uuid>b85c64fb-2203-4b49-bed0-23af465e3cdc</uuid>
+  <memory unit='KiB'>4194304</memory>
+  <currentMemory unit='KiB'>2097152</currentMemory>
+  <vcpu placement='static'>2</vcpu>
+  <resource>
+    <partition>/machine</partition>
+  </resource>
+  <os>
+    <type arch='aarch64' machine='virt'>hvm</type>
+    <loader readonly='yes' type='rom'>/usr/share/edk2.git/aarch64/QEMU_EFI.fd</loader>
+    <nvram template='/usr/share/edk2.git/aarch64/QEMU_VARS.fd'/>
+    <boot dev='network'/>
+  </os>
+  <features>
+    <acpi/>
+    <apic/>
+    <pae/>
+  </features>
+  <cpu mode='host-passthrough'/>
+  <clock offset='utc'/>
+  <on_poweroff>destroy</on_poweroff>
+  <on_reboot>restart</on_reboot>
+  <on_crash>restart</on_crash>
+  <devices>
+    <emulator>/usr/bin/qemu-system-aarch64</emulator>
+    <interface type='bridge'>
+      <mac address='52:54:00:d4:6d:f6'/>
+      <source bridge='br1'/>
+      <model type='virtio'/>
+      <address type='virtio-mmio'/>
+    </interface>
+    <serial type='pty'>
+      <target port='0'/>
+    </serial>
+    <console type='pty'>
+      <target type='serial' port='0'/>
+    </console>
+  </devices>
+  <seclabel type='dynamic' model='selinux' relabel='yes'/>
+</domain>
+#
+```
+As you can see, 'virt-clone' did the clever thing and changed **uuid** and **MAC address** (of the interface backed by shared _br1_ bridge) to some random (possibly unique) values. Write down this **MAC address**, you will need it later.
+
+Now repeat the same steps for the second slave VM:
+```
+# virt-clone --original-xml /tmp/netbooted.xml --name netbooted2
+ 
+Clone 'netbooted1' created successfully.
+ 
+# virsh list --all
+ Id    Name                           State
+----------------------------------------------------
+ 25    centos-master                  running
+ -     netbooted1                     shut off
+ -     netbooted2                     shut off
+# virsh dumpxml netbooted2
+<domain type='kvm'>
+  <name>netbooted2</name>
+  <uuid>71c2dd15-88fa-4761-aa6c-61c33a476b52</uuid>
+  <memory unit='KiB'>4194304</memory>
+  <currentMemory unit='KiB'>2097152</currentMemory>
+  <vcpu placement='static'>2</vcpu>
+  <resource>
+    <partition>/machine</partition>
+  </resource>
+  <os>
+    <type arch='aarch64' machine='virt-2.6'>hvm</type>
+    <loader readonly='yes' type='rom'>/usr/share/edk2.git/aarch64/QEMU_EFI.fd</loader>
+    <nvram template='/usr/share/edk2.git/aarch64/QEMU_VARS.fd'/>
+    <boot dev='network'/>
+  </os>
+  <features>
+    <acpi/>
+    <apic/>
+    <pae/>
+    <gic version='2'/>
+  </features>
+  <cpu mode='host-passthrough'/>
+  <clock offset='utc'/>
+  <on_poweroff>destroy</on_poweroff>
+  <on_reboot>restart</on_reboot>
+  <on_crash>restart</on_crash>
+  <devices>
+    <emulator>/usr/bin/qemu-system-aarch64</emulator>
+    <controller type='pci' index='0' model='pcie-root'/>
+    <interface type='bridge'>
+      <mac address='52:54:00:f8:85:84'/>
+      <source bridge='br1'/>
+      <model type='virtio'/>
+      <address type='virtio-mmio'/>
+    </interface>
+    <serial type='pty'>
+      <target port='0'/>
+    </serial>
+    <console type='pty'>
+      <target type='serial' port='0'/>
+    </console>
+  </devices>
+  <seclabel type='dynamic' model='selinux' relabel='yes'/>
+</domain>
+#
+```
+Again, write down the **MAC address**, you will need it later.
+
+## Configure eth0
+
+Let's assume local addresses for the internal cluster network 192.168.0.0/24 (mask 255.255.255.0) on _eth0_ with the internal IP address of the master node 192.168.0.1 holding name _centos-master_ and compute nodes named _netbooted1_, _netbooted2_, ...
+
+Install **NetworkManager-tui** (network configurator that can be used in the text console):
+```
+[root@localhost ~]# yum install NetworkManager-tui
+.
+.
+.
+Comlpete!
+[root@localhost ~]#
+```
+Execute 'nmtui' command, a menu should appear:
+```
+┌─┤ NetworkManager TUI ├──┐
+│                         │
+│ Please select an option │
+│                         │
+│ Edit a connection       │
+│ Activate a connection   │
+│ Set system hostname     │
+│                         │
+│ Quit                    │
+│                         │
+│                    <OK> │
+│                         │
+└─────────────────────────┘
+```
+Select 'Edit a connection' option:
+```
+┌───────────────────────────────────────┐
+│                                       │
+│ ┌─────────────────────────┐           │
+│ │ Ethernet                │ <Add>     │
+│ │   Wired connection 1  ▒ │           │
+│ │   eth0                ▒ │ <Edit...> │
+│ │                       ▒ │           │
+│ │                       ▒ │ <Delete>  │
+│ │                       ▒ │           │
+│ │                       ▒ │           │
+│ │                       ▒ │           │
+│ │                       ▒ │           │
+│ │                       ▒ │           │
+│ │                       ▒ │           │
+│ │                       ▒ │           │
+│ │                       ▒ │           │
+│ │                       ▒ │           │
+│ │                         │           │
+│ │                         │ <Back>    │
+│ └─────────────────────────┘           │
+│                                       │
+└───────────────────────────────────────┘
+```
+Mark 'eth0' and select 'Edit...' option:
+```
+┌───────────────────────────┤ Edit Connection ├───────────────────────────┐
+│                                                                         │
+│         Profile name eth0____________________________________           │
+│               Device eth0 (52:54:00:BE:EF:01)________________           │
+│                                                                         │
+│ - ETHERNET                                                    <Show>    │
+│                                                                         │
+│ - IPv4 CONFIGURATION <Automatic>                              <Show>    │
+│ - IPv6 CONFIGURATION <Automatic>                              <Show>    │
+│                                                                         │
+│ [ ] Automatically connect                                               │
+│ [X] Available to all users                                              │
+│                                                                         │
+│                                                           <Cancel> <OK> │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+Configure static IP address (192.168.0.1) and tick 'Automatically connect' box:
+```
+┌───────────────────────────┤ Edit Connection ├───────────────────────────┐
+│                                                                         │
+│         Profile name eth0____________________________________           │
+│               Device eth0 (52:54:00:BE:EF:01)________________           │
+│                                                                         │
+│ - ETHERNET                                                    <Show>    │
+│                                                                         │
+│ + IPv4 CONFIGURATION <Manual>                                 <Hide>    │
+│ |          Addresses 192.168.0.1/24___________ <Remove>                 │
+│ |                    <Add...>                                           │
+│ |            Gateway _________________________                          │
+│ |        DNS servers <Add...>                                           │
+│ |     Search domains <Add...>                                           │
+│ |                                                                       │
+│ |            Routing (No custom routes) <Edit...>                       │
+│ | [X] Never use this network for default route                          │
+│ | [X] Ignore automatically obtained routes                              │
+│ |                                                                       │
+│ | [X] Require IPv4 addressing for this connection                       │
+│ \                                                                       │
+│                                                                         │
+│ - IPv6 CONFIGURATION <Ignore>                                 <Show>    │
+│                                                                         │
+│ [X] Automatically connect                                               │
+│ [X] Available to all users                                              │
+│                                                                         │
+│                                                           <Cancel> <OK> │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+Select 'OK' and navigate to quit the configurator. Now 'ifconfig' should show both interfaces up and running:
+```
+[root@localhost ~]# ifconfig
+eth0: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500
+        inet 192.168.0.1  netmask 255.255.255.0  broadcast 192.168.0.255
+        inet6 fe80::5054:ff:febe:ef01  prefixlen 64  scopeid 0x20<link>
+        ether 52:54:00:be:ef:01  txqueuelen 1000  (Ethernet)
+        RX packets 0  bytes 0 (0.0 B)
+        RX errors 0  dropped 0  overruns 0  frame 0
+        TX packets 26  bytes 3548 (3.4 KiB)
+        TX errors 0  dropped 0 overruns 0  carrier 0  collisions 0
+ 
+eth1: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500
+        inet 192.168.122.57  netmask 255.255.255.0  broadcast 192.168.122.255
+        inet6 fe80::b68e:a09b:33e9:a80d  prefixlen 64  scopeid 0x20<link>
+        ether 52:54:00:08:91:cd  txqueuelen 1000  (Ethernet)
+        RX packets 337  bytes 20607 (20.1 KiB)
+        RX errors 0  dropped 2  overruns 0  frame 0
+        TX packets 76  bytes 6741 (6.5 KiB)
+        TX errors 0  dropped 0 overruns 0  carrier 0  collisions 0
+ 
+lo: flags=73<UP,LOOPBACK,RUNNING>  mtu 65536
+        inet 127.0.0.1  netmask 255.0.0.0
+        inet6 ::1  prefixlen 128  scopeid 0x10<host>
+        loop  txqueuelen 1  (Local Loopback)
+        RX packets 50785  bytes 11283916 (10.7 MiB)
+        RX errors 0  dropped 0  overruns 0  frame 0
+        TX packets 50785  bytes 11283916 (10.7 MiB)
+        TX errors 0  dropped 0 overruns 0  carrier 0  collisions 0
+ 
+[root@localhost ~]#
+```
+Update _/etc/hosts_ file:
+```
+[root@localhost ~]# echo "192.168.0.1 centos-master" >>/etc/hosts
+[root@localhost ~]#
+```
+
+Note: This configuration should survive reboot.
