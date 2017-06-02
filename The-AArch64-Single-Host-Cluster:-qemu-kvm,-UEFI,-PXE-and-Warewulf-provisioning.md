@@ -1654,7 +1654,7 @@ initrd (tftp)/warewulf/bootstrap/6/initfs.gz
 echo Done!
 boot
 ```
-Edit /etc/warewulf/dhcpd-template.conf file and change 'filename "/warewulf/lpxelinux.0";' to 'filename "grubaa64.efi";', e.g.:
+Edit _/etc/warewulf/dhcpd-template.conf_ file and change 'filename "/warewulf/lpxelinux.0";' to 'filename "grubaa64.efi";', e.g.:
 ```
 .
 .
