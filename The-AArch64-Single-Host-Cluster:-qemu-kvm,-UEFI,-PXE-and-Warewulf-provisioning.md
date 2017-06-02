@@ -1296,3 +1296,351 @@ Complete!
 Complete!
 [root@centos-master ~]#
 ```
+
+### Some initialization steps
+
+Do necessary initialization steps:
+```
+[root@centos-master ~]# wwinit database
+database:     Checking to see if RPM 'mysql-server' is installed             NO
+database:     Checking to see if RPM 'mariadb-server' is installed           OK
+database:     Activating Systemd service: mariadb
+database:      + /bin/systemctl -q enable mariadb.service                    OK
+database:      + /bin/systemctl -q restart mariadb.service                   OK
+database:     Database version: UNDEF (need to create database)
+database:     Creating database schema                                  SUCCESS
+database:     Setting the DB SCHEMA version to 1                        SUCCESS
+database:     Updating database permissions for base users              SUCCESS
+database:     Updating database permissions for root user               SUCCESS
+Done.
+[root@centos-master ~]# wwinit ssh_keys
+ssh_keys:     Checking ssh keys for root                                     OK
+ssh_keys:     Checking root's ssh config                                     OK
+ssh_keys:     Checking for default RSA1 host key for nodes                   OK
+ssh_keys:     Checking for default RSA host key for nodes                    OK
+ssh_keys:     Checking for default DSA host key for nodes                    OK
+ssh_keys:     Checking for default ECDSA host key for nodes                  OK
+Done.
+[root@centos-master ~]# cat $HOME/.ssh/cluster.pub >> $CHROOT/root/.ssh/authorized_keys
+[root@centos-master ~]# echo "192.168.0.1:/home /home nfs nfsvers=3,rsize=1024,wsize=1024,cto 0 0" >> $CHROOT/etc/fstab
+[root@centos-master ~]# echo "192.168.0.1:/opt/ohpc/pub /opt/ohpc/pub nfs nfsvers=3 0 0" >> $CHROOT/etc/fstab
+[root@centos-master ~]# cat $CHROOT/etc/fstab
+#GENERATED_ENTRIES#
+tmpfs /dev/shm tmpfs defaults 0 0
+devpts /dev/pts devpts gid=5,mode=620 0 0
+sysfs /sys sysfs defaults 0 0
+proc /proc proc defaults 0 0
+192.168.0.1:/home /home nfs nfsvers=3,rsize=1024,wsize=1024,cto 0 0
+192.168.0.1:/opt/ohpc/pub /opt/ohpc/pub nfs nfsvers=3 0 0
+[root@centos-master ~]# perl -pi -e "s/ControlMachine=\S+/ControlMachine=centos-master/" /etc/slurm/slurm.conf
+[root@centos-master ~]# echo "/home *(rw,no_subtree_check,fsid=10,no_root_squash)" >> /etc/exports
+[root@centos-master ~]# echo "/opt/ohpc/pub *(ro,no_subtree_check,fsid=11)" >> /etc/exports
+[root@centos-master ~]# cat /etc/exports
+/home *(rw,no_subtree_check,fsid=10,no_root_squash)
+/opt/ohpc/pub *(ro,no_subtree_check,fsid=11)
+[root@centos-master ~]# exportfs -a
+[root@centos-master ~]# systemctl enable nfs-server.service
+[root@centos-master ~]# systemctl restart nfs-server.service
+[root@centos-master ~]# chroot $CHROOT systemctl enable ntpd.service
+[root@centos-master ~]# echo "server 192.168.0.1" >> $CHROOT/etc/ntp.conf
+[root@centos-master ~]# echo "account required pam_slurm.so" >> $CHROOT/etc/pam.d/sshd
+[root@centos-master ~]#
+```
+Edit _/etc/slurm/slurm.conf_ and change following lines:
+```
+Epilog=/etc/slurm/slurm.epilog.clean
+NodeName=c[1-4] Sockets=2 CoresPerSocket=8 ThreadsPerCore=2 State=UNKNOWN
+```
+...to something more realistic (namely, let's have only two compute nodes for now), e.g.:
+```
+NodeName=netbooted[1-2] Sockets=1 CoresPerSocket=2 ThreadsPerCore=1 State=UNKNOWN
+PartitionName=normal Nodes=netbooted[1-2] Default=YES MaxTime=24:00:00 State=UP
+```
+Install **nagios**:
+```
+[root@centos-master ~]# yum -y groupinstall ohpc-nagios
+.
+.
+.
+Complete!
+[root@centos-master ~]# yum -y --installroot=$CHROOT install nagios-plugins-all-ohpc nrpe-ohpc
+.
+.
+.
+Complete!
+[root@centos-master ~]# chroot $CHROOT systemctl enable nrpe.service
+[root@centos-master ~]# perl -pi -e "s/^allowed_hosts=/# allowed_hosts=/" $CHROOT/etc/nagios/nrpe.cfg
+[root@centos-master ~]# echo "nrpe 5666/tcp # NRPE" >> $CHROOT/etc/services
+[root@centos-master ~]# echo "nrpe : 192.168.0.1 : ALLOW" >> $CHROOT/etc/hosts.allow
+[root@centos-master ~]# echo "nrpe : ALL : DENY" >> $CHROOT/etc/hosts.allow
+[root@centos-master ~]# chroot $CHROOT /usr/sbin/useradd -c "NRPE user for the NRPE service" -d /var/run/nrpe -r -g nrpe -s /sbin/nologin nrpe
+useradd: user 'nrpe' already exists
+[root@centos-master ~]# cat $CHROOT/etc/passwd |grep nrpe
+nrpe:x:996:994:NRPE user for the NRPE service:/var/run/nrpe:/sbin/nologin
+[root@centos-master ~]# chroot $CHROOT /usr/sbin/groupadd -r nrpe
+groupadd: group 'nrpe' already exists
+[root@centos-master ~]# cat $CHROOT/etc/group |grep nrpe
+nrpe:x:994:
+[root@centos-master ~]# mv /etc/nagios/conf.d/services.cfg.example /etc/nagios/conf.d/services.cfg
+[root@centos-master ~]# mv /etc/nagios/conf.d/hosts.cfg.example /etc/nagios/conf.d/hosts.cfg
+[root@centos-master ~]# perl -pi -e "s/ \/bin\/mail/ \/usr\/bin\/mailx/g" /etc/nagios/objects/commands.cfg
+[root@centos-master ~]# perl -pi -e "s/nagios\@localhost/root\@centos-master/" /etc/nagios/objects/contacts.cfg
+[root@centos-master ~]# echo command[check_ssh]=/usr/lib64/nagios/plugins/check_ssh localhost >> $CHROOT/etc/nagios/nrpe.cfg
+[root@centos-master ~]# tail $CHROOT/etc/nagios/nrpe.cfg
+#command[check_procs]=/usr/lib64/nagios/plugins/check_procs -w $ARG1$ -c $ARG2$ -s $ARG3$
+ 
+ 
+ 
+# INCLUDE CONFIG DIRECTORY
+# This directive allows you to include definitions from config files (with a
+# .cfg extension) in one or more directories (with recursion).
+ 
+include_dir=/etc/nrpe.d/
+command[check_ssh]=/usr/lib64/nagios/plugins/check_ssh localhost
+[root@centos-master ~]#
+```
+Edit _/etc/nagios/conf.d/hosts.cfg_ file, remove (or comment out) example configuration of 4 remote linux systems, and define new compute node hosts, e.g.:
+```
+define hostgroup {
+        hostgroup_name compute
+        alias compute nodes
+        members netbooted1,netbooted2
+}
+ 
+define host{
+        use linux-box      ; Inherit default values from a template
+        host_name netbooted1    ; The name we're giving to this server
+        alias netbooted1        ; A longer name for the server
+        address 192.168.0.101   ; IP address of Remote Linux host
+}
+ 
+define host{
+        use linux-box      ; Inherit default values from a template
+        host_name netbooted2    ; The name we're giving to this server
+        alias netbooted2        ; A longer name for the server
+        address 192.168.0.102   ; IP address of Remote Linux host
+}
+```
+Enable and start **nagios** (and set suid for **ping** command):
+```
+[root@centos-master ~]# systemctl enable nagios.service
+nagios.service is not a native service, redirecting to /sbin/chkconfig.
+Executing /sbin/chkconfig nagios on
+[root@centos-master ~]# systemctl start nagios.service
+[root@centos-master ~]# chmod u+s `which ping`
+[root@centos-master ~]#
+```
+Install **ganglia**:
+```
+[root@centos-master ~]# yum -y groupinstall ohpc-ganglia
+.
+.
+.
+Complete!
+[root@centos-master ~]# yum -y --installroot=$CHROOT install ganglia-gmond-ohpc
+.
+.
+.
+Complete!
+[root@centos-master ~]# cp /opt/ohpc/pub/examples/ganglia/gmond.conf /etc/ganglia/gmond.conf
+cp: overwrite '/etc/ganglia/gmond.conf'? y
+[root@centos-master ~]# perl -pi -e "s/<sms>/centos-master/" /etc/ganglia/gmond.conf
+[root@centos-master ~]# cp /etc/ganglia/gmond.conf $CHROOT/etc/ganglia/gmond.conf
+cp: overwrite '$CHROOT/etc/ganglia/gmond.conf'? y
+[root@centos-master ~]# echo "gridname MySite" >> /etc/ganglia/gmetad.conf
+[root@centos-master ~]# systemctl enable gmond.service
+Created symlink from /etc/systemd/system/multi-user.target.wants/gmond.service to /usr/lib/systemd/system/gmond.service.
+[root@centos-master ~]# systemctl enable gmetad.service
+Created symlink from /etc/systemd/system/multi-user.target.wants/gmetad.service to /usr/lib/systemd/system/gmetad.service.
+[root@centos-master ~]# systemctl start gmond.service
+[root@centos-master ~]# systemctl start gmetad.service
+[root@centos-master ~]# chroot $CHROOT systemctl enable gmond.service
+Created symlink /etc/systemd/system/multi-user.target.wants/gmond.service, pointing to /usr/lib/systemd/system/gmond.service.
+[root@centos-master ~]# systemctl try-restart httpd.service
+[root@centos-master ~]#
+```
+Install **clustershell**:
+```
+[root@centos-master ~]# yum -y install clustershell-ohpc
+.
+.
+.
+Complete!
+[root@centos-master ~]# cd /etc/clustershell/groups.d
+[root@centos-master groups.d]# mv local.cfg local.cfg.orig
+[root@centos-master groups.d]# echo "adm: centos-master" > local.cfg
+[root@centos-master groups.d]# echo "compute: netbooted[1-2]" >> local.cfg
+[root@centos-master groups.d]# echo "all: @adm,@compute" >> local.cfg
+[root@centos-master groups.d]# cat local.cfg
+adm: centos-master
+compute: netbooted[1-2]
+all: @adm,@compute
+[root@centos-master groups.d]# cd
+[root@centos-master ~]#
+```
+Install **mrsh**:
+```
+[root@centos-master ~]# yum -y install mrsh-ohpc mrsh-rsh-compat-ohpc
+.
+.
+.
+Complete!
+[root@centos-master ~]# yum -y --installroot=$CHROOT install mrsh-ohpc mrsh-rsh-compat-ohpc mrsh-server-ohpc
+.
+.
+.
+Complete!
+[root@centos-master ~]# echo "mshell 21212/tcp # mrshd" >> /etc/services
+[root@centos-master ~]# echo "mlogin 541/tcp # mrlogind" >> /etc/services
+[root@centos-master ~]# chroot $CHROOT systemctl enable xinetd.service
+[root@centos-master ~]#
+```
+Enable forwarding of system logs:
+```
+[root@centos-master ~]# perl -pi -e "s/\\#\\\$ModLoad imudp/\\\$ModLoad imudp/" /etc/rsyslog.conf
+[root@centos-master ~]# perl -pi -e "s/\\#\\\$UDPServerRun 514/\\\$UDPServerRun 514/" /etc/rsyslog.conf
+[root@centos-master ~]# systemctl restart rsyslog.service
+[root@centos-master ~]# echo "*.* @192.168.0.1:514" >> $CHROOT/etc/rsyslog.conf
+[root@centos-master ~]# perl -pi -e "s/^\*\.info/\\#\*\.info/" $CHROOT/etc/rsyslog.conf
+[root@centos-master ~]# perl -pi -e "s/^authpriv/\\#authpriv/" $CHROOT/etc/rsyslog.conf
+[root@centos-master ~]# perl -pi -e "s/^mail/\\#mail/" $CHROOT/etc/rsyslog.conf
+[root@centos-master ~]# perl -pi -e "s/^cron/\\#cron/" $CHROOT/etc/rsyslog.conf
+[root@centos-master ~]# perl -pi -e "s/^uucp/\\#uucp/" $CHROOT/etc/rsyslog.conf
+[root@centos-master ~]#
+```
+Import files:
+```
+[root@centos-master ~]# wwsh file import /etc/passwd
+[root@centos-master ~]# wwsh file import /etc/group
+[root@centos-master ~]# wwsh file import /etc/shadow
+[root@centos-master ~]# wwsh file import /etc/hosts
+[root@centos-master ~]# wwsh file import /etc/slurm/slurm.conf
+[root@centos-master ~]# wwsh file import /etc/munge/munge.key
+[root@centos-master ~]#
+```
+
+Note: You may need to ignore errors:
+```
+ERROR:  Could not locate Warewulf's internal ldlinux.e32! Things might be broken!
+ERROR:  Could not locate Warewulf's internal ldlinux.e64! Things might be broken!
+ERROR:  Could not locate Warewulf's internal syslinux64.efi! Things might be broken!
+ERROR:  Could not locate Warewulf's internal syslinux32.efi! Things might be broken!
+```
+Apparently, Warewulf is still pretty much x86-oriented.
+
+### Assemble bootstrap image and VNFS (Virtual NFS) image
+
+Edit _/etc/warewulf/bootstrap.conf_ file, add **virtio** drivers (and _modprobe_ them), also add 'drivers += updates/kernel/' at the end of the file, e.g.:
+```
+# List of drivers that should be included in the built initramfs. This could
+# be a list of relative paths starting from /lib/modules/`uname -r`/, or
+# specific driver names that you want to integrate.
+drivers += kernel/drivers/net/, kernel/drivers/scsi/, kernel/drivers/ata/
+drivers += kernel/drivers/message, kernel/drivers/md
+drivers += kernel/drivers/block/, kernel/drivers/usb/host/
+drivers += nfs, nfsd, nfs_common
+drivers += fuse, ext2, ext3, ext4
+drivers += ipmi_si, ipmi_devintf
+ 
+# Infiniband drivers and Mellanox drivers
+drivers += ib_ipath, ib_iser, ib_srpt, ib_sdp, ib_mthca, ib_qib, iw_cxgb3, cxgb3
+drivers += iw_nes, mlx4_ib, ib_srp, ib_ipoib, ib_addr, rdma_cm, ib_ucm
+drivers += ib_ucm, ib_uverbs, ib_umad, ib_cm, ib_mad, iw_cm, ib_core
+drivers += rdma_ucm, ib_sa, mlx4_en, mlx4_core
+drivers += rds, rds_rdma, rds_tcp, mlx4_vnic, mlx4_vnic_helper
+drivers += ib_isert, xprtrdma
+ 
+# Required for getting CPU frequency scaling to work right (SpeedStep/Turbo)
+drivers += kernel/drivers/cpufreq/, kernel/arch/x86/kernel/cpu/cpufreq/
+ 
+drivers += virtio, virtio_ring, virtio_mmio, virtio_scsi, virtio_net
+ 
+# What Firmware images should be included in the bootstrap image.
+firmware += 3com/*, acenic/*, bnx2*, cxgb3/*, e100/*, myricom/*, ti_*
+firmware += tigon/*
+ 
+# Modules that should be called directly by /sbin/modprobe (including
+# options if any exist). Modules will be loaded in the order given, before
+# automatic hardware detection.
+modprobe += uhci-hcd, ohci-hcd, ehci-hcd, whci-hcd, isp116x-hcd, isp1362-hcd,
+modprobe += xhci-hcd, sl811-hcd, sd_mod
+# modprobe += mlx4_core log_num_mtts=20 log_mtts_per_seg=6, ib_srp
+modprobe += virtio, virtio_ring, virtio_mmio, virtio_scsi, virtio_net
+ 
+# OpenHPC additions for SLES12
+drivers += af_packet, dns_resolver, auth_rpcgss, lockd, sunrpc
+drivers += dm_mod, dcdbas, dell_rbu, ipmi_msghandler, shpchp, ehci_pci
+drivers += wmi, processor, button, sg, igb, i2c_algo_bit, dca, ptp
+drivers += pps_core, ahci, libahci, libata, scsi_mod
+drivers += nfs_acl, nfsv3, nfsv4, coretemp
+drivers += updates/kernel/
+```
+Assemble the image:
+```
+[root@centos-master ~]# wwbootstrap `uname -r`
+Number of drivers included in bootstrap: 318
+Number of firmware images included in bootstrap: 96
+Building and compressing bootstrap
+ERROR:  Could not locate Warewulf's internal ldlinux.e32! Things might be broken!
+ERROR:  Could not locate Warewulf's internal ldlinux.e64! Things might be broken!
+ERROR:  Could not locate Warewulf's internal syslinux64.efi! Things might be broken!
+ERROR:  Could not locate Warewulf's internal syslinux32.efi! Things might be broken!
+Integrating the Warewulf bootstrap: 4.5.0-23.el7.aarch64
+Including capability: provision-adhoc
+Including capability: provision-files
+Including capability: provision-selinux
+Including capability: provision-vnfs
+Including capability: setup-filesystems
+Including capability: transport-http
+Compressing the initramfs
+Locating the kernel object
+Bootstrap image '4.5.0-23.el7.aarch64' is ready
+Done.
+[root@centos-master ~]#
+```
+Assemble VNFS image (this will take a lot of time!):
+```
+[root@centos-master ~]# wwvnfs --chroot $CHROOT
+Using 'centos7.3' as the VNFS name
+Creating VNFS image from centos7.3
+Compiling hybridization link tree                           : 0.24 s
+Building file list                                          : 0.86 s
+Compiling and compressing VNFS                              : 150.56 s
+Adding image to datastore                                   : ERROR:  Could not locate Warewulf's internal ldlinux.e32! Things might be broken!
+ERROR:  Could not locate Warewulf's internal ldlinux.e64! Things might be broken!
+ERROR:  Could not locate Warewulf's internal syslinux64.efi! Things might be broken!
+ERROR:  Could not locate Warewulf's internal syslinux32.efi! Things might be broken!
+277.69 s
+Wrote a new configuration file at: /etc/warewulf/vnfs/centos7.3.conf
+Total elapsed time                                          : 429.35 s
+[root@centos-master ~]#
+```
+
+### Prepare bootloader image
+
+TBD
+
+### Register nodes for provisioning
+
+Some preparations:
+```
+[root@centos-master ~]# echo "GATEWAYDEV=eth0" > /tmp/network.$$
+[root@centos-master ~]# wwsh -y file import /tmp/network.$$ --name network
+ERROR:  Could not locate Warewulf's internal ldlinux.e32! Things might be broken!
+ERROR:  Could not locate Warewulf's internal ldlinux.e64! Things might be broken!
+ERROR:  Could not locate Warewulf's internal syslinux64.efi! Things might be broken!
+ERROR:  Could not locate Warewulf's internal syslinux32.efi! Things might be broken!
+[root@centos-master ~]# wwsh -y file set network --path /etc/sysconfig/network --mode=0644 --uid=0
+ERROR:  Could not locate Warewulf's internal ldlinux.e32! Things might be broken!
+ERROR:  Could not locate Warewulf's internal ldlinux.e64! Things might be broken!
+ERROR:  Could not locate Warewulf's internal syslinux64.efi! Things might be broken!
+ERROR:  Could not locate Warewulf's internal syslinux32.efi! Things might be broken!
+About to apply 3 action(s) to 1 file(s):
+ 
+     SET: PATH                 = /etc/sysconfig/network
+     SET: MODE                 = 0644
+     SET: UID                  = 0
+ 
+Proceed?
+[root@centos-master ~]#
+```
