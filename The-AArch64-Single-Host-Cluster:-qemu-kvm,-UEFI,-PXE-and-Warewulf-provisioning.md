@@ -1,8 +1,8 @@
 The aim of this exercise is to create a cluster of qemu-kvm Virtual Machines on a single AArch64 host.
 
-Note: In order to complete this exercise, you need to have administrator privileges (sudo) on the ___host machine___.
+Note: In order to complete this exercise, you need to have administrator privileges (sudo) on the _host machine_.
 
-As a reference, ******CentOS 7.3****** will be installed in the guest VMs.
+As a reference, **CentOS 7.3** will be installed in the guest VMs.
 
 Following guest VMs will be created:
 * one master machine with DHCP and TFTP server installed and two network interfaces defined so it could act as a gateway for slave VMs,
@@ -26,7 +26,7 @@ Use your favorite way to create shared bridge interface, e.g.:
 
 ## Install latest UEFI firmware for Qemu
 
-Go to Gerd Hoffmann's page and look for the latest build of edk.git-aarch64 package: https://www.kraxel.org/repos/jenkins/edk2 - install it using rpm command, e.g.:
+Go to Gerd Hoffmann's page and look for the latest build of _edk.git-aarch64_ package: https://www.kraxel.org/repos/jenkins/edk2 - install it using rpm command, e.g.:
 ```
 # rpm -ivh https://www.kraxel.org/repos/jenkins/edk2/edk2.git-aarch64-0-20170213.b2458.g5b97eb4.noarch.rpm
 Retrieving https://www.kraxel.org/repos/jenkins/edk2/edk2.git-aarch64-0-20170213.b2458.g5b97eb4.noarch.rpm
@@ -173,6 +173,7 @@ Escape character is ^]
 .
 .
 ```
+
 During **CentOS** installation process (using text interface), you can enter 'r' command to refresh current screen which may not be immediately visible after returning to VM console.
 
 The text interface of **CentOS** installed should finally appear:
@@ -193,3 +194,689 @@ Installation
   Please make your choice from above ['q' to quit | 'b' to begin installation |
   'r' to refresh]:
 ```
+Configure all settings marked with '!' (I usually pick 'Compute Node' for 'Software selection'):
+```
+================================================================================
+Installation
+ 
+ 1) [x] Language settings                 2) [x] Time settings
+        (English (United States))                (Europe/London timezone)
+ 3) [x] Installation source               4) [x] Software selection
+        (Local media)                            (Compute Node)
+ 5) [x] Installation Destination          6) [x] Kdump
+        (Automatic partitioning                  (Kdump is enabled)
+        selected)                         8) [x] Root password
+ 7) [ ] Network configuration                    (Password is set.)
+        (Not connected)
+ 9) [ ] User creation
+        (No user will be created)
+  Please make your choice from above ['q' to quit | 'b' to begin installation |
+  'r' to refresh]:
+```
+Enter 'b' command to start installation process:
+```
+================================================================================
+Progress
+Setting up the installation environment
+.
+Creating disklabel on /dev/sda
+.
+Creating swap on /dev/sda3
+.
+Creating xfs on /dev/sda4
+.
+Creating xfs on /dev/sda2
+.
+Creating efi on /dev/sda1
+.
+Running pre-installation scripts
+.
+Starting package installation process
+.
+.
+.
+```
+Hit _Enter_ when installation process is done in order to reboot the VM:
+```
+.
+.
+.
+Installing iwl2030-firmware (463/464)
+Installing words (464/464)
+Performing post-installation setup tasks
+Installing boot loader
+.
+Performing post-installation setup tasks
+.
+ 
+Configuring installed system
+.
+Writing network configuration
+.
+Creating users
+.
+Configuring addons
+.
+Generating initramfs
+.
+Running post-installation scripts
+.
+        Use of this product is subject to the license agreement found at /usr/share/centos-release/EULA
+ 
+        Installation complete.  Press return to quit
+```
+
+Note: If the VM turned off instead of rebooting itself, you can bring it back with 'virsh' (hit _Enter_ in the connected console to see the login prompt):
+```
+# virsh start centos-master
+Domain centos-master started
+ 
+# virsh console centos-master
+Connected to domain centos-master
+Escape character is ^]
+ 
+CentOS Linux 7 (AltArch)
+Kernel 4.5.0-19.el7.aarch64 on an aarch64
+ 
+localhost login:
+```
+
+Log-in **as root** to your new VM and examine it:
+```
+[root@localhost ~]# cat /etc/redhat-release
+CentOS Linux release 7.3.1611 (AltArch)
+ 
+[root@localhost ~]# cat /proc/cpuinfo
+processor       : 0
+BogoMIPS        : 500.00
+Features        : fp asimd evtstrm aes pmull sha1 sha2 crc32
+CPU implementer : 0x41
+CPU architecture: 8
+CPU variant     : 0x1
+CPU part        : 0xd07
+CPU revision    : 2
+ 
+processor       : 1
+BogoMIPS        : 500.00
+Features        : fp asimd evtstrm aes pmull sha1 sha2 crc32
+CPU implementer : 0x41
+CPU architecture: 8
+CPU variant     : 0x1
+CPU part        : 0xd07
+CPU revision    : 2
+ 
+[root@localhost ~]# free
+              total        used        free      shared  buff/cache   available
+Mem:        2002816      180480      910016       11712      912320     1701760
+Swap:       2098112           0     2098112
+[root@localhost ~]# df -h
+Filesystem      Size  Used Avail Use% Mounted on
+devtmpfs        714M     0  714M   0% /dev
+tmpfs           978M     0  978M   0% /dev/shm
+tmpfs           978M   12M  967M   2% /run
+tmpfs           978M     0  978M   0% /sys/fs/cgroup
+/dev/sda4        18G  1.1G   16G   7% /
+/dev/sda2      1014M  117M  898M  12% /boot
+/dev/sda1       200M  7.7M  193M   4% /boot/efi
+tmpfs           196M     0  196M   0% /run/user/0
+ 
+[root@localhost ~]# ifconfig
+eth0: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500
+        ether 52:54:00:08:91:cd  txqueuelen 1000  (Ethernet)
+        RX packets 2647  bytes 137644 (134.4 KiB)
+        RX errors 0  dropped 3  overruns 0  frame 0
+        TX packets 0  bytes 0 (0.0 B)
+        TX errors 0  dropped 0 overruns 0  carrier 0  collisions 0
+ 
+lo: flags=73<UP,LOOPBACK,RUNNING>  mtu 65536
+        inet 127.0.0.1  netmask 255.0.0.0
+        inet6 ::1  prefixlen 128  scopeid 0x10<host>
+        loop  txqueuelen 1  (Local Loopback)
+        RX packets 512  bytes 44544 (43.5 KiB)
+        RX errors 0  dropped 0  overruns 0  frame 0
+        TX packets 512  bytes 44544 (43.5 KiB)
+        TX errors 0  dropped 0 overruns 0  carrier 0  collisions 0
+ 
+[root@localhost ~]#
+```
+As you can see, network is not working, let's start it by typing 'dhclient eth0' command:
+```
+[root@localhost ~]# dhclient eth0
+[root@localhost ~]# ifconfig
+eth0: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500
+        inet 192.168.122.57  netmask 255.255.255.0  broadcast 192.168.122.255
+        inet6 fe80::5054:ff:fe08:91cd  prefixlen 64  scopeid 0x20<link>
+        ether 52:54:00:08:91:cd  txqueuelen 1000  (Ethernet)
+        RX packets 3041  bytes 160388 (156.6 KiB)
+        RX errors 0  dropped 3  overruns 0  frame 0
+        TX packets 29  bytes 3921 (3.8 KiB)
+        TX errors 0  dropped 0 overruns 0  carrier 0  collisions 0
+ 
+lo: flags=73<UP,LOOPBACK,RUNNING>  mtu 65536
+        inet 127.0.0.1  netmask 255.0.0.0
+        inet6 ::1  prefixlen 128  scopeid 0x10<host>
+        loop  txqueuelen 1  (Local Loopback)
+        RX packets 524  bytes 45452 (44.3 KiB)
+        RX errors 0  dropped 0  overruns 0  frame 0
+        TX packets 524  bytes 45452 (44.3 KiB)
+        TX errors 0  dropped 0 overruns 0  carrier 0  collisions 0
+ 
+[root@localhost ~]#
+```
+Let's update it:
+```
+[root@localhost ~]# yum update
+Loaded plugins: fastestmirror, langpacks
+base                                                     | 3.8 kB     00:00    
+extras                                                   | 3.0 kB     00:00    
+updates                                                  | 3.0 kB     00:00    
+(1/4): extras/7/aarch64/primary_db                         |  96 kB   00:00    
+(2/4): base/7/aarch64/group_gz                             | 141 kB   00:02    
+(3/4): base/7/aarch64/primary_db                           | 3.9 MB   00:02    
+(4/4): updates/7/aarch64/primary_db                        | 563 kB   00:04    
+Determining fastest mirrors
+Resolving Dependencies
+--> Running transaction check
+---> Package NetworkManager.aarch64 1:1.4.0-12.el7 will be updated
+---> Package NetworkManager.aarch64 1:1.4.0-14.el7_3 will be an update
+---> Package NetworkManager-libnm.aarch64 1:1.4.0-12.el7 will be updated
+---> Package NetworkManager-libnm.aarch64 1:1.4.0-14.el7_3 will be an update
+---> Package NetworkManager-team.aarch64 1:1.4.0-12.el7 will be updated
+---> Package NetworkManager-team.aarch64 1:1.4.0-14.el7_3 will be an update
+---> Package NetworkManager-tui.aarch64 1:1.4.0-12.el7 will be updated
+---> Package NetworkManager-tui.aarch64 1:1.4.0-14.el7_3 will be an update
+---> Package bash.aarch64 0:4.2.46-20.el7_2 will be updated
+---> Package bash.aarch64 0:4.2.46-21.el7_3 will be an update
+---> Package bind-libs.aarch64 32:9.9.4-37.el7 will be updated
+---> Package bind-libs.aarch64 32:9.9.4-38.el7_3.1 will be an update
+---> Package bind-libs-lite.aarch64 32:9.9.4-37.el7 will be updated
+---> Package bind-libs-lite.aarch64 32:9.9.4-38.el7_3.1 will be an update
+---> Package bind-license.noarch 32:9.9.4-37.el7 will be updated
+---> Package bind-license.noarch 32:9.9.4-38.el7_3.1 will be an update
+---> Package bind-utils.aarch64 32:9.9.4-37.el7 will be updated
+---> Package bind-utils.aarch64 32:9.9.4-38.el7_3.1 will be an update
+---> Package chrony.aarch64 0:2.1.1-3.el7.centos will be updated
+---> Package chrony.aarch64 0:2.1.1-4.el7.centos will be an update
+.
+.
+.
+Transaction Summary
+================================================================================
+Install   1 Package
+Upgrade  58 Packages
+ 
+Total download size: 74 M
+Is this ok [y/d/N]: y
+Downloading packages:
+Delta RPMs disabled because /usr/bin/applydeltarpm not installed.
+warning: /var/cache/yum/aarch64/7/updates/packages/NetworkManager-1.4.0-14.el7_3.aarch64.rpm: Header V4 RSA/SHA1 Signature, key ID 305d49d6: NOKEY
+Public key for NetworkManager-1.4.0-14.el7_3.aarch64.rpm is not installed
+(1/59): NetworkManager-1.4.0-14.el7_3.aarch64.rpm          | 2.4 MB   00:01    
+(2/59): NetworkManager-team-1.4.0-14.el7_3.aarch64.rpm     | 145 kB   00:00    
+(3/59): NetworkManager-tui-1.4.0-14.el7_3.aarch64.rpm      | 216 kB   00:00    
+(4/59): bash-4.2.46-21.el7_3.aarch64.rpm                   | 981 kB   00:00    
+(5/59): bind-libs-9.9.4-38.el7_3.1.aarch64.rpm             | 928 kB   00:00
+.
+.
+.
+(57/59): vim-minimal-7.4.160-1.el7_3.1.aarch64.rpm         | 394 kB   00:00    
+(58/59): xfsprogs-4.5.0-9.el7_3.aarch64.rpm                | 885 kB   00:00    
+(59/59): systemd-219-30.el7_3.6.aarch64.rpm                | 4.8 MB   00:12    
+--------------------------------------------------------------------------------
+Total                                              1.9 MB/s |  74 MB  00:39    
+Retrieving key from file:///etc/pki/rpm-gpg/RPM-GPG-KEY-CentOS-7
+Importing GPG key 0xF4A80EB5:
+ Userid     : "CentOS-7 Key (CentOS 7 Official Signing Key) <security@centos.org>"
+ Fingerprint: 6341 ab27 53d7 8a78 a7c2 7bb1 24c6 a8a7 f4a8 0eb5
+ Package    : centos-release-7-3.1611.el7.centos.altarch.aarch64 (@anaconda)
+ From       : /etc/pki/rpm-gpg/RPM-GPG-KEY-CentOS-7
+Is this ok [y/N]: y
+Retrieving key from file:///etc/pki/rpm-gpg/RPM-GPG-KEY-CentOS-7-aarch64
+Importing GPG key 0x305D49D6:
+ Userid     : "CentOS AltArch SIG - AArch64 (http://wiki.centos.org/SpecialInterestGroup/AltArch/AArch64) <security@centos.org>"
+ Fingerprint: ef8f 3ca6 6efd f32b 36cd adf7 6c7c b6ef 305d 49d6
+ Package    : centos-release-7-3.1611.el7.centos.altarch.aarch64 (@anaconda)
+ From       : /etc/pki/rpm-gpg/RPM-GPG-KEY-CentOS-7-aarch64
+Is this ok [y/N]: y
+Running transaction check
+Running transaction test
+Transaction test succeeded
+Running transaction
+  Updating   : 32:bind-license-9.9.4-38.el7_3.1.noarch                    1/117
+  Updating   : tzdata-2016j-1.el7.noarch                                  2/117
+  Updating   : bash-4.2.46-21.el7_3.aarch64                               3/117
+.
+.
+.
+  vim-filesystem.aarch64 2:7.4.160-1.el7_3.1                                   
+  vim-minimal.aarch64 2:7.4.160-1.el7_3.1                                      
+  xfsprogs.aarch64 0:4.5.0-9.el7_3                                             
+ 
+Complete!
+[root@localhost ~]#
+```
+Let's install **epel-release**:
+```
+[root@localhost ~]# yum install epel-release
+Loaded plugins: fastestmirror, langpacks
+Loading mirror speeds from cached hostfile
+Resolving Dependencies
+--> Running transaction check
+---> Package epel-release.noarch 0:7-9 will be installed
+--> Finished Dependency Resolution
+ 
+Dependencies Resolved
+ 
+================================================================================
+ Package                Arch             Version         Repository        Size
+================================================================================
+Installing:
+ epel-release           noarch           7-9             extras            14 k
+ 
+Transaction Summary
+================================================================================
+Install  1 Package
+ 
+Total download size: 14 k
+Installed size: 24 k
+Is this ok [y/d/N]: y
+Downloading packages:
+epel-release-7-9.noarch.rpm                                |  14 kB   00:00    
+Running transaction check
+Running transaction test
+Transaction test succeeded
+Running transaction
+  Installing : epel-release-7-9.noarch                                      1/1
+  Verifying  : epel-release-7-9.noarch                                      1/1
+ 
+Installed:
+  epel-release.noarch 0:7-9                                                    
+ 
+Complete!
+[root@localhost ~]#
+```
+Let's install **TFTP server** and **DHCP server** too:
+```
+[root@localhost ~]# yum install tftp-server dhcp
+Loaded plugins: fastestmirror, langpacks
+epel/aarch64/metalink                                    |  23 kB     00:00    
+epel                                                     | 4.3 kB     00:00    
+(1/3): epel/aarch64/group_gz                               | 170 kB   00:01    
+(2/3): epel/aarch64/primary_db                             | 4.1 MB   00:02    
+(3/3): epel/aarch64/updateinfo                             | 734 kB   00:02    
+Loading mirror speeds from cached hostfile
+ * epel: mirrors.coreix.net
+Resolving Dependencies
+--> Running transaction check
+---> Package dhcp.aarch64 12:4.2.5-47.el7.centos will be installed
+---> Package tftp-server.aarch64 0:5.2-13.el7 will be installed
+--> Finished Dependency Resolution
+ 
+Dependencies Resolved
+ 
+================================================================================
+ Package           Arch          Version                       Repository  Size
+================================================================================
+Installing:
+ dhcp              aarch64       12:4.2.5-47.el7.centos        base       491 k
+ tftp-server       aarch64       5.2-13.el7                    base        43 k
+ 
+Transaction Summary
+================================================================================
+Install  2 Packages
+ 
+Total download size: 534 k
+Installed size: 1.5 M
+Is this ok [y/d/N]: y
+Downloading packages:
+(1/2): tftp-server-5.2-13.el7.aarch64.rpm                  |  43 kB   00:00    
+(2/2): dhcp-4.2.5-47.el7.centos.aarch64.rpm                | 491 kB   00:01    
+--------------------------------------------------------------------------------
+Total                                              406 kB/s | 534 kB  00:01    
+Running transaction check
+Running transaction test
+Transaction test succeeded
+Running transaction
+  Installing : tftp-server-5.2-13.el7.aarch64                               1/2
+  Installing : 12:dhcp-4.2.5-47.el7.centos.aarch64                          2/2
+  Verifying  : 12:dhcp-4.2.5-47.el7.centos.aarch64                          1/2
+  Verifying  : tftp-server-5.2-13.el7.aarch64                               2/2
+ 
+Installed:
+  dhcp.aarch64 12:4.2.5-47.el7.centos      tftp-server.aarch64 0:5.2-13.el7    
+ 
+Complete!
+ 
+[root@localhost ~]# rpm -ql dhcp
+/etc/NetworkManager
+/etc/NetworkManager/dispatcher.d
+/etc/NetworkManager/dispatcher.d/12-dhcpd
+/etc/dhcp
+/etc/dhcp/dhcpd.conf
+/etc/dhcp/dhcpd6.conf
+/etc/openldap/schema/dhcp.schema
+/etc/sysconfig/dhcpd
+/usr/bin/omshell
+/usr/lib/systemd/system/dhcpd.service
+/usr/lib/systemd/system/dhcpd6.service
+/usr/lib/systemd/system/dhcrelay.service
+/usr/sbin/dhcpd
+/usr/sbin/dhcrelay
+/usr/share/doc/dhcp-4.2.5
+/usr/share/doc/dhcp-4.2.5/dhcpd.conf.example
+/usr/share/doc/dhcp-4.2.5/dhcpd6.conf.example
+/usr/share/doc/dhcp-4.2.5/ldap
+/usr/share/doc/dhcp-4.2.5/ldap/README.ldap
+/usr/share/doc/dhcp-4.2.5/ldap/dhcp.schema
+/usr/share/doc/dhcp-4.2.5/ldap/dhcpd-conf-to-ldap
+/usr/share/man/man1/omshell.1.gz
+/usr/share/man/man5/dhcpd.conf.5.gz
+/usr/share/man/man5/dhcpd.leases.5.gz
+/usr/share/man/man8/dhcpd.8.gz
+/usr/share/man/man8/dhcrelay.8.gz
+/usr/share/systemtap/tapset/dhcpd.stp
+/var/lib/dhcpd
+/var/lib/dhcpd/dhcpd.leases
+/var/lib/dhcpd/dhcpd6.leases
+ 
+[root@localhost ~]# rpm -ql tftp-server
+/etc/xinetd.d/tftp
+/usr/lib/systemd/system/tftp.service
+/usr/lib/systemd/system/tftp.socket
+/usr/sbin/in.tftpd
+/usr/share/doc/tftp-server-5.2
+/usr/share/doc/tftp-server-5.2/CHANGES
+/usr/share/doc/tftp-server-5.2/README
+/usr/share/doc/tftp-server-5.2/README.security
+/usr/share/man/man8/in.tftpd.8.gz
+/usr/share/man/man8/tftpd.8.gz
+/var/lib/tftpboot
+ 
+[root@localhost ~]#
+```
+To make our life easier, let's make _/tftpboot_ symlink:
+```
+[root@localhost ~]# ln -s /var/lib/tftpboot /tftpboot
+[root@localhost ~]#
+```
+...and make **TFTP server** work by default:
+```
+[root@localhost ~]# perl -pi -e "s/^\s+disable\s+= yes/ disable = no/" /etc/xinetd.d/tftp
+[root@localhost ~]# cat /etc/xinetd.d/tftp |grep disable
+ disable = no
+[root@localhost ~]# systemctl enable xinetd.service
+[root@localhost ~]# systemctl restart xinetd.service
+[root@localhost ~]#
+```
+Now disable **SELinux**, edit _/etc/selinux/config_ file and set 'SELINUX=disabled', e.g.:
+```
+# This file controls the state of SELinux on the system.
+# SELINUX= can take one of these three values:
+#     enforcing - SELinux security policy is enforced.
+#     permissive - SELinux prints warnings instead of enforcing.
+#     disabled - No SELinux policy is loaded.
+SELINUX=disabled
+# SELINUXTYPE= can take one of three two values:
+#     targeted - Targeted processes are protected,
+#     minimum - Modification of targeted policy. Only selected processes are protected.
+#     mls - Multi Level Security protection.
+SELINUXTYPE=targeted
+```
+Now, let's shut it down so one more network interface could be added:
+```
+[root@localhost ~]# shutdown -h now
+[  OK  ] Stopped target Timers.
+         Deactivating swap /dev/disk/by-uuid...4-611e-4b4c-bd16-3330305ca841...
+[  OK  ] Stopped target Network is Online.
+[  OK  ] Stopped Dump dmesg to /var/log/dmesg.
+         Stopping Dump dmesg to /var/log/dmesg...
+[  OK  ] Stopped target Multi-User System.
+.
+.
+.
+[ 8383.571382] sd 0:0:0:0: [sda] Synchronizing SCSI cache
+[ 8383.573034] reboot: Power down
+#
+```
+Now, we're back in the host system shell.
+
+Let's see what VM's are installed, _centos-master_ should be on the list and it should be shut off:
+```
+# virsh list --all
+ Id    Name                           State
+----------------------------------------------------
+ -     centos-master                  shut off
+```
+Let's edit its configuration (**vim** editor will be started!):
+```
+# virsh edit centos-master
+<domain type='kvm'>
+  <name>centos-master</name>
+  <uuid>7aa3fd1f-b5f4-48ab-a9e1-7760d88c77fe</uuid>
+  <memory unit='KiB'>2097152</memory>
+  <currentMemory unit='KiB'>2097152</currentMemory>
+  <vcpu placement='static'>2</vcpu>
+  <os>
+    <type arch='aarch64' machine='virt'>hvm</type>
+    <loader readonly='yes' type='pflash'>/usr/share/edk2.git/aarch64/QEMU_EFI-pflash.raw</loader>
+    <nvram>/var/lib/libvirt/qemu/nvram/centos-master_VARS.fd</nvram>
+    <boot dev='hd'/>
+  </os>
+  <features>
+    <acpi/>
+    <apic/>
+    <pae/>
+  </features>
+  <cpu mode='host-passthrough'/>
+  <clock offset='utc'/>
+  <on_poweroff>destroy</on_poweroff>
+  <on_reboot>restart</on_reboot>
+  <on_crash>restart</on_crash>
+  <devices>
+    <emulator>/usr/bin/qemu-system-aarch64</emulator>
+    <disk type='file' device='disk'>
+      <driver name='qemu' type='qcow2'/>
+      <source file='/var/lib/libvirt/images/centos-master.img'/>
+      <target dev='sda' bus='scsi'/>
+      <address type='drive' controller='0' bus='0' target='0' unit='0'/>
+    </disk>
+    <disk type='block' device='cdrom'>
+      <driver name='qemu' type='raw'/>
+      <target dev='sdb' bus='scsi'/>
+      <readonly/>
+      <address type='drive' controller='0' bus='0' target='0' unit='1'/>
+    </disk>
+    <controller type='scsi' index='0' model='virtio-scsi'>
+      <address type='virtio-mmio'/>
+    </controller>
+    <interface type='network'>
+      <mac address='52:54:00:08:91:cd'/>
+      <source network='default'/>
+      <model type='virtio'/>
+      <address type='virtio-mmio'/>
+    </interface>
+    <serial type='pty'>
+      <target port='0'/>
+    </serial>
+    <console type='pty'>
+      <target type='serial' port='0'/>
+    </console>
+  </devices>
+</domain>
+```
+Notice the 'interface type='network'' node. We need to add one more node below this one for our shared bridge (_br1_):
+```
+<interface type='bridge'>
+  <mac address='de:ad:be:ef:00:01'/>
+  <source bridge='br1'/>
+  <model type='virtio'/>
+  <address type='virtio-mmio'/>
+</interface> 
+```
+
+Note: Carefully select **MAC address** to avoid conflicts in your network! Change _de:ad:be:ef:00:01_ to something randomly picked that was not used before.
+
+After the change:
+```
+<domain type='kvm'>
+  <name>centos-master</name>
+  <uuid>7aa3fd1f-b5f4-48ab-a9e1-7760d88c77fe</uuid>
+  <memory unit='KiB'>2097152</memory>
+  <currentMemory unit='KiB'>2097152</currentMemory>
+  <vcpu placement='static'>2</vcpu>
+  <os>
+    <type arch='aarch64' machine='virt'>hvm</type>
+    <loader readonly='yes' type='pflash'>/usr/share/edk2.git/aarch64/QEMU_EFI-pflash.raw</loader>
+    <nvram>/var/lib/libvirt/qemu/nvram/centos-master_VARS.fd</nvram>
+    <boot dev='hd'/>
+  </os>
+  <features>
+    <acpi/>
+    <apic/>
+    <pae/>
+  </features>
+  <cpu mode='host-passthrough'/>
+  <clock offset='utc'/>
+  <on_poweroff>destroy</on_poweroff>
+  <on_reboot>restart</on_reboot>
+  <on_crash>restart</on_crash>
+  <devices>
+    <emulator>/usr/bin/qemu-system-aarch64</emulator>
+    <disk type='file' device='disk'>
+      <driver name='qemu' type='qcow2'/>
+      <source file='/var/lib/libvirt/images/centos-master.img'/>
+      <target dev='sda' bus='scsi'/>
+      <address type='drive' controller='0' bus='0' target='0' unit='0'/>
+    </disk>
+    <disk type='block' device='cdrom'>
+      <driver name='qemu' type='raw'/>
+      <target dev='sdb' bus='scsi'/>
+      <readonly/>
+      <address type='drive' controller='0' bus='0' target='0' unit='1'/>
+    </disk>
+    <controller type='scsi' index='0' model='virtio-scsi'>
+      <address type='virtio-mmio'/>
+    </controller>
+    <interface type='network'>
+      <mac address='52:54:00:08:91:cd'/>
+      <source network='default'/>
+      <model type='virtio'/>
+      <address type='virtio-mmio'/>
+    </interface>
+    <interface type='bridge'>
+      <mac address='de:ad:be:ef:00:01'/>
+      <source bridge='br1'/>
+      <model type='virtio'/>
+      <address type='virtio-mmio'/>
+    </interface>
+    <serial type='pty'>
+      <target port='0'/>
+    </serial>
+    <console type='pty'>
+      <target type='serial' port='0'/>
+    </console>
+  </devices>
+</domain>
+```
+Save the changes and quit the editor (_:wq_).
+
+Start the VM again and connect to its console (press _Enter_ if the login prompt doesn't appear; remember that you can return to your _host machine_ shell at any time by pressing _Ctrl+]_):
+```
+# virsh start centos-master
+Domain centos-master started
+ 
+# virsh list --all
+ Id    Name                           State
+----------------------------------------------------
+  1    centos-master                  running
+ 
+# virsh console centos-master
+Connected to domain centos-master
+Escape character is ^]
+.
+.
+.
+CentOS Linux 7 (AltArch)
+Kernel 4.5.0-20.el7.aarch64 on an aarch64
+ 
+localhost login:
+```
+Log-in **as root** and check the network settings:
+```
+[root@localhost ~]# ifconfig
+eth0: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500
+        ether de:ad:be:ef:00:01  txqueuelen 1000  (Ethernet)
+        RX packets 0  bytes 0 (0.0 B)
+        RX errors 0  dropped 0  overruns 0  frame 0
+        TX packets 0  bytes 0 (0.0 B)
+        TX errors 0  dropped 0 overruns 0  carrier 0  collisions 0
+ 
+eth1: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500
+        inet 192.168.122.57  netmask 255.255.255.0  broadcast 192.168.122.255
+        inet6 fe80::b68e:a09b:33e9:a80d  prefixlen 64  scopeid 0x20<link>
+        ether 52:54:00:08:91:cd  txqueuelen 1000  (Ethernet)
+        RX packets 337  bytes 20607 (20.1 KiB)
+        RX errors 0  dropped 2  overruns 0  frame 0
+        TX packets 76  bytes 6741 (6.5 KiB)
+        TX errors 0  dropped 0 overruns 0  carrier 0  collisions 0
+ 
+lo: flags=73<UP,LOOPBACK,RUNNING>  mtu 65536
+        inet 127.0.0.1  netmask 255.0.0.0
+        inet6 ::1  prefixlen 128  scopeid 0x10<host>
+        loop  txqueuelen 1  (Local Loopback)
+        RX packets 72  bytes 6256 (6.1 KiB)
+        RX errors 0  dropped 0  overruns 0  frame 0
+        TX packets 72  bytes 6256 (6.1 KiB)
+        TX errors 0  dropped 0 overruns 0  carrier 0  collisions 0
+
+[root@localhost ~]#
+```
+This time the network is up and running (this time on interface _eth1_). If not, try to start it manually by typing 'dhclient eth1' command.
+
+Note: The IP on the _eth1_ interface (in our example 192.168.122.57) should be pingable from your _host machine_ and the **SSH server** is already running in the VM. You can exit this shell session (_Ctrl+d_), return to the _host machine_ shell (_Ctrl+]_), give up root session (again, _Ctrl+d_) and log-in to the VM using 'ssh' from your regular user account, which is much appreciated:
+```
+$ ping -c 3 192.168.122.57
+PING 192.168.122.57 (192.168.122.57) 56(84) bytes of data.
+64 bytes from 192.168.122.57: icmp_seq=1 ttl=64 time=0.239 ms
+64 bytes from 192.168.122.57: icmp_seq=2 ttl=64 time=0.135 ms
+64 bytes from 192.168.122.57: icmp_seq=3 ttl=64 time=0.130 ms
+ 
+--- 192.168.122.57 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 1999ms
+rtt min/avg/max/mdev = 0.130/0.168/0.239/0.050 ms
+ 
+$ ssh -l root 192.168.122.57
+The authenticity of host '192.168.122.57 (192.168.122.57)' can't be established.
+ECDSA key fingerprint is SHA256:dVfetzvCU76JTDqYn34moB6wbHb+UOjR/MgqiUTY5qE.
+ECDSA key fingerprint is MD5:01:a0:11:35:a6:f0:b1:4b:43:29:95:0c:88:83:19:58.
+Are you sure you want to continue connecting (yes/no)? yes
+Warning: Permanently added '192.168.122.57' (ECDSA) to the list of known hosts.
+root@192.168.122.57's password:
+Last login: Wed Feb 15 18:19:26 2017
+[root@localhost ~]# w
+ 18:31:28 up 20 min,  1 user,  load average: 0.00, 0.01, 0.05
+USER     TTY      FROM             LOGIN@   IDLE   JCPU   PCPU WHAT
+root     pts/0    gateway          18:31    0.00s  0.06s  0.01s w
+[root@localhost ~]#
+```
+
+Make sure that **SELinux** is actually disabled:
+```
+[root@localhost ~]# sestatus
+SELinux status:                 disabled
+[root@localhost ~]#
+```
+
+## Disable firewall
+
+We want this VM to act as a gateway for our cluster of slave VMs. Unfortunately, firewall prevents this ability, so let's turn it down (note that this follows OpenHPC recommendations for the master node):
+```
+[root@localhost ~]# systemctl disable firewalld.service
+Removed symlink /etc/systemd/system/dbus-org.fedoraproject.FirewallD1.service.
+Removed symlink /etc/systemd/system/basic.target.wants/firewalld.service.
+[root@localhost ~]# systemctl stop firewalld.service
+[  722.487286] Ebtables v2.0 unregistered
+[root@localhost ~]# iptables-save
+[root@localhost ~]#
+```
+With firewall rules wiped out, 'iptables-save' should produce empty output.
