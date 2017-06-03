@@ -1700,3 +1700,133 @@ About to apply 3 action(s) to 1 file(s):
 Proceed?
 [root@centos-master ~]#
 ```
+Register nodes:
+```
+[root@centos-master ~]# wwsh -y node new netbooted1 --ipaddr=192.168.0.101 --hwaddr=52:54:00:d4:6d:f6 -D eth0
+ERROR:  Could not locate Warewulf's internal ldlinux.e32! Things might be broken!
+ERROR:  Could not locate Warewulf's internal ldlinux.e64! Things might be broken!
+ERROR:  Could not locate Warewulf's internal syslinux64.efi! Things might be broken!
+ERROR:  Could not locate Warewulf's internal syslinux32.efi! Things might be broken!
+[root@centos-master ~]# wwsh -y node new netbooted2 --ipaddr=192.168.0.102 --hwaddr=52:54:00:f8:85:84 -D eth0
+ERROR:  Could not locate Warewulf's internal ldlinux.e32! Things might be broken!
+ERROR:  Could not locate Warewulf's internal ldlinux.e64! Things might be broken!
+ERROR:  Could not locate Warewulf's internal syslinux64.efi! Things might be broken!
+ERROR:  Could not locate Warewulf's internal syslinux32.efi! Things might be broken!
+[root@centos-master ~]# wwsh node list
+ERROR:  Could not locate Warewulf's internal ldlinux.e32! Things might be broken!
+ERROR:  Could not locate Warewulf's internal ldlinux.e64! Things might be broken!
+ERROR:  Could not locate Warewulf's internal syslinux64.efi! Things might be broken!
+ERROR:  Could not locate Warewulf's internal syslinux32.efi! Things might be broken!
+NAME                GROUPS              IPADDR              HWADDR
+================================================================================
+netbooted1          UNDEF               192.168.0.101       52:54:00:d4:6d:f6
+netbooted2          UNDEF               192.168.0.102       52:54:00:f8:85:84
+[root@centos-master ~]#
+```
+Setup non-empty common kernel args for all the nodes (yes, they can't be empty), e.g.:
+```
+[root@centos-master ~]# wwsh -y provision set "netbooted*" --kargs "quiet"
+ERROR:  Could not locate Warewulf's internal ldlinux.e32! Things might be broken!
+ERROR:  Could not locate Warewulf's internal ldlinux.e64! Things might be broken!
+ERROR:  Could not locate Warewulf's internal syslinux64.efi! Things might be broken!
+ERROR:  Could not locate Warewulf's internal syslinux32.efi! Things might be broken!
+[root@centos-master ~]#
+```
+Define provisioning image for hosts:
+```
+[root@centos-master ~]# wwsh -y provision set "netbooted*" --vnfs=centos7.3 --bootstrap=`uname -r` --files=passwd,group,shadow,slurm.conf,munge.key,network,hosts
+ERROR:  Could not locate Warewulf's internal ldlinux.e32! Things might be broken!
+ERROR:  Could not locate Warewulf's internal ldlinux.e64! Things might be broken!
+ERROR:  Could not locate Warewulf's internal syslinux64.efi! Things might be broken!
+ERROR:  Could not locate Warewulf's internal syslinux32.efi! Things might be broken!
+[root@centos-master ~]#
+```
+Examine _/etc/dhcp/dhcpd.conf_ file, it should refer _grubaa64.efi_ and contain group of nodes defined:
+```
+.
+.
+.
+# Ethernet Clients
+} else {
+    if option architecture-type = 00:09 {
+        filename "/warewulf/syslinux64.efi";
+    } elsif option architecture-type = 00:07 {
+        filename "/warewulf/syslinux64.efi";
+    } elsif option architecture-type = 00:06 {
+        filename "/warewulf/syslinux32.efi";
+    } else {
+        filename "grubaa64.efi";
+    }
+}
+.
+.
+.
+group {
+   # Evaluating Warewulf node: netbooted1 (DB ID:12)
+   # Adding host entry for netbooted1-eth0
+   host netbooted1-eth0 {
+      option host-name netbooted1;
+      hardware ethernet 52:54:00:d4:6d:f6;
+      fixed-address 192.168.0.101;
+      next-server 192.168.0.1;
+   }
+   # Evaluating Warewulf node: netbooted2 (DB ID:13)
+   # Adding host entry for netbooted2-eth0
+   host netbooted2-eth0 {
+      option host-name netbooted2;
+      hardware ethernet 52:54:00:f8:85:84;
+      fixed-address 192.168.0.102;
+      next-server 192.168.0.1;
+   }
+}
+```
+Also note that following lines should appear in _/etc/hosts_ file:
+```
+### ALL ENTRIES BELOW THIS LINE WILL BE OVERWRITTEN BY WAREWULF ###
+#
+# See provision.conf for configuration paramaters
+ 
+ 
+# Node Entry for node: netbooted1 (ID=12)
+192.168.0.101           netbooted1.localdomain netbooted1 netbooted1-eth0.localdomain netbooted1-eth0
+ 
+# Node Entry for node: netbooted2 (ID=13)
+192.168.0.102           netbooted2.localdomain netbooted2 netbooted2-eth0.localdomain netbooted2-eth0
+```
+Restart **DHCP server**:
+```
+[root@centos-master ~]# systemctl restart dhcpd.service
+[root@centos-master ~]# systemctl status dhcpd.service
+* dhcpd.service - DHCPv4 Server Daemon
+   Loaded: loaded (/usr/lib/systemd/system/dhcpd.service; enabled; vendor preset: disabled)
+   Active: active (running) since Thu 2017-05-25 22:22:07 BST; 1min 20s ago
+     Docs: man:dhcpd(8)
+           man:dhcpd.conf(5)
+ Main PID: 2840 (dhcpd)
+   Status: "Dispatching packets..."
+   CGroup: /system.slice/dhcpd.service
+           `-2840 /usr/sbin/dhcpd -f -cf /etc/dhcp/dhcpd.conf -user dhcpd -group dhcpd --no-pid
+ 
+May 25 22:22:07 localhost.localdomain dhcpd[2840]: ** Ignoring requests on eth1.  If this is not what
+May 25 22:22:07 localhost.localdomain dhcpd[2840]:    you want, please write a subnet declaration
+May 25 22:22:07 localhost.localdomain dhcpd[2840]:    in your dhcpd.conf file for the network segment
+May 25 22:22:07 localhost.localdomain dhcpd[2840]:    to which interface eth1 is attached. **
+May 25 22:22:07 localhost.localdomain dhcpd[2840]:
+May 25 22:22:07 localhost.localdomain dhcpd[2840]: Listening on LPF/eth0/52:54:00:be:ef:01/192.168.0.0/24
+May 25 22:22:07 localhost.localdomain dhcpd[2840]: Sending on   LPF/eth0/52:54:00:be:ef:01/192.168.0.0/24
+May 25 22:22:07 localhost.localdomain dhcpd[2840]: Sending on   Socket/fallback/fallback-net
+May 25 22:22:07 localhost.localdomain systemd[1]: Started DHCPv4 Server Daemon.
+May 25 22:22:07 localhost.localdomain dhcpd[2840]: data: hardware: raw packet not available
+[root@centos-master ~]#
+```
+Verify that _/tftpboot/warewulf/bootstrap/6_ directory referenced in _/tftpboot/grub.cfg_ is now present:
+```
+[root@centos-master ~]# ls -la /tftpboot/warewulf/bootstrap/6
+total 25344
+drwxr-xr-x. 2 root root       51 May 25 08:31 .
+drwxr-xr-x. 3 root root       15 Mar 30 00:04 ..
+-rw-r--r--. 1 root root       32 May 25 08:31 cookie
+-rw-r--r--. 1 root root 20520544 May 25 08:30 initfs.gz
+-rw-r--r--. 1 root root  5426932 May 25 08:31 kernel
+[root@centos-master ~]#
+```
