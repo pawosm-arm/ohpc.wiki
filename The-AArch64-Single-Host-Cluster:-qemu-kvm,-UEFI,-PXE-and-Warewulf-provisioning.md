@@ -1831,7 +1831,7 @@ drwxr-xr-x. 3 root root       15 Mar 30 00:04 ..
 [root@centos-master ~]#
 ```
 
-## Enable routing
+### Enable routing
 
 Now let's make a gateway:
 ```
