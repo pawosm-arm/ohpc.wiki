@@ -1856,3 +1856,324 @@ COMMIT
 1
 [root@centos-master ~]#
 ```
+
+## Start slave VMs (compute nodes)
+
+In your _host machine_ use 'virsh start' command to start _netbooted1_ VM, then 'virsh console' to attach to its console:
+```
+# virsh start netbooted1
+Domain netbooted1 started
+ 
+# virsh console netbooted1
+.
+.
+.
+Now booting netbooted1 with Warewulf bootstrap
+Loading kernel...
+Done!
+Loading initrd...
+Done!
+EFI stub: Booting Linux Kernel...
+EFI stub: Using DTB from configuration table
+EFI stub: Exiting boot services and installing virtual address map...
+SetUefiImageMemoryAttributes - 0x000000013BE80000 - 0x0000000000040000 (0x0000000000000008)
+SetUefiImageMemoryAttributes - 0x0000000138B10000 - 0x0000000000040000 (0x0000000000000008)
+SetUefiImageMemoryAttributes - 0x0000000138A60000 - 0x0000000000050000 (0x0000000000000008)
+SetUefiImageMemoryAttributes - 0x0000000138970000 - 0x0000000000040000 (0x0000000000000008)
+SetUefiImageMemoryAttributes - 0x00000001388D0000 - 0x0000000000040000 (0x0000000000000008)
+SetUefiImageMemoryAttributes - 0x0000000138830000 - 0x0000000000040000 (0x0000000000000008)
+SetUefiImageMemoryAttributes - 0x0000000138790000 - 0x0000000000040000 (0x0000000000000008)
+[    0.893112] kvm [1]: HYP mode not available
+[    0.931268] Failed to find cpu0 device node
+Now Booting Warewulf...
+ 
+Setting the hostname (netbooted1):                                           OK
+/init: line 47: can't create /proc/sys/kernel/hotplug: nonexistent directory
+Loading drivers: uhci-hcd ohci-hcd ehci-hcd whci-hcd isp116x-hcd isp1362-hcd OKci-hcd sl811-hcd sd_mod virtio virtio_ring virtio_mmio virtio_scsi virtio_net
+Detecting hardware:                                                          OK
+Bringing up local loopback network:                                          OK
+sh: ==: argument expected
+Checking for network device: eth0 (eth0)                                     OK
+Configuring eth0 via DHCP: (192.168.0.101/255.255.255.0)                     OK
+Creating network initialization files: (eth0)Probing for HW Address: (52:54:0OK8a:6b:2c)
+Starting syslogd:                                                            OK
+Getting base node configuration:                                             OK
+Starting the provision handler:
+ * adhoc-pre                                                                 OK
+ * filesystems                                                               OK
+ * getvnfs Connecting to 192.168.0.1 (192.168.0.1:80)
+ 
+vnfs-download        100% |*******************************|   237M  0:00:00 ETA
+                                                                             OK
+ * config                                                                    OK
+ * runtimesupport                                                            OK
+ * devtree                                                                   OK
+ * kernelmodules                                                             OK
+ * files                                                                     OK
+ * mkbootable                                                           SKIPPED
+ * adhoc-post                                                                OK
+ * selinux                                                                   OK
+ * umount                                                                    OK
+ * postreboot                                                           SKIPPED
+ 
+Stopping syslogd:                                                            OK
+Calling /sbin/init in 3 seconds...
+.
+.
+.
+[  OK  ] Started Getty on tty1.
+         Starting Getty on tty1...
+[  OK  ] Started Serial Getty on ttyAMA0.
+         Starting Serial Getty on ttyAMA0...
+[  OK  ] Reached target Login Prompts.
+ 
+CentOS Linux 7 (AltArch)
+Kernel 4.5.0-23.el7.aarch64 on an aarch64
+ 
+netbooted1 login: root
+Password:
+[root@netbooted1 ~]#
+```
+
+Note: Password for the 'root' user is the same as for your master VM administrator account.
+
+Press _Ctrl+]_ to return to the host machine shell. Follow steps above in order to bring up the next compute node (_netbooted2_):
+```
+# virsh start netbooted2
+Domain netbooted2 started
+ 
+# virsh console netbooted2
+.
+.
+.
+CentOS Linux 7 (AltArch)
+Kernel 4.5.0-23.el7.aarch64 on an aarch64
+ 
+netbooted2 login: root
+Password:
+[root@netbooted2 ~]#
+```
+Press _Ctrl+]_ to return to the _host machine_ shell. Go back to the _master node_ VM and try to schedule 'uptime' command on slave VMs:
+```
+[root@centos-master ~]# pdsh -w netbooted[1-2] uptime
+netbooted2: Warning: Permanently added 'netbooted2,192.168.0.102' (ECDSA) to the list of known hosts.
+netbooted1: Warning: Permanently added 'netbooted1,192.168.0.101' (ECDSA) to the list of known hosts.
+netbooted2:  08:10:19 up 14 min,  1 user,  load average: 0.00, 0.01, 0.03
+netbooted1:  08:10:20 up 30 min,  1 user,  load average: 0.00, 0.01, 0.05
+[root@centos-master ~]#
+```
+Response from slave VMs confirms that your single host cluster is ready to work.
+It's worth to check whether _/etc/hosts_ on slave VMs contains IP addresses and host names of master node and all of the compute nodes:
+```
+[root@centos-master ~]# pdsh -w netbooted[1-2] cat /etc/hosts
+netbooted2: 127.0.0.1   localhost localhost.localdomain localhost4 localhost4.localdomain4
+netbooted2: ::1         localhost localhost.localdomain localhost6 localhost6.localdomain6
+netbooted2: 192.168.0.1 centos-master
+netbooted2: ### ALL ENTRIES BELOW THIS LINE WILL BE OVERWRITTEN BY WAREWULF ###
+netbooted2: #
+netbooted2: # See provision.conf for configuration paramaters
+netbooted2:
+netbooted2:
+netbooted2: # Node Entry for node: netbooted1 (ID=12)
+netbooted2: 192.168.0.101           netbooted1.localdomain netbooted1 netbooted1-eth0.localdomain netbooted1-eth0
+netbooted2:
+netbooted2: # Node Entry for node: netbooted2 (ID=13)
+netbooted2: 192.168.0.102           netbooted2.localdomain netbooted2 netbooted2-eth0.localdomain netbooted2-eth0
+netbooted1: 127.0.0.1   localhost localhost.localdomain localhost4 localhost4.localdomain4
+netbooted1: ::1         localhost localhost.localdomain localhost6 localhost6.localdomain6
+netbooted1: 192.168.0.1 centos-master
+netbooted1: ### ALL ENTRIES BELOW THIS LINE WILL BE OVERWRITTEN BY WAREWULF ###
+netbooted1: #
+netbooted1: # See provision.conf for configuration paramaters
+netbooted1:
+netbooted1:
+netbooted1: # Node Entry for node: netbooted1 (ID=12)
+netbooted1: 192.168.0.101           netbooted1.localdomain netbooted1 netbooted1-eth0.localdomain netbooted1-eth0
+netbooted1:
+netbooted1: # Node Entry for node: netbooted2 (ID=13)
+netbooted1: 192.168.0.102           netbooted2.localdomain netbooted2 netbooted2-eth0.localdomain netbooted2-eth0
+[root@centos-master ~]#
+```
+If not, the _/etc/hosts_ file must be resynced on all compute nodes:
+```
+[root@centos-master ~]# wwsh file resync hosts
+ERROR:  Could not locate Warewulf's internal ldlinux.e32! Things might be broken!
+ERROR:  Could not locate Warewulf's internal ldlinux.e64! Things might be broken!
+ERROR:  Could not locate Warewulf's internal syslinux64.efi! Things might be broken!
+ERROR:  Could not locate Warewulf's internal syslinux32.efi! Things might be broken!
+[root@centos-master ~]# pdsh -w netbooted[1-2] /warewulf/bin/wwgetfiles
+[root@centos-master ~]#
+```
+
+Note: There's a chance that you run 'wwgetfiles' command at the same time when synchronization is done on client nodes:
+```
+[root@centos-master ~]# pdsh -w netbooted[1-2] /warewulf/bin/wwgetfiles
+netbooted1: ERROR: wwgetfiles already running
+pdsh@centos-master: netbooted1: ssh exited with exit code 1
+netbooted2: ERROR: wwgetfiles already running
+pdsh@centos-master: netbooted2: ssh exited with exit code 1
+[root@centos-master ~]#
+```
+Don't worry about that, just try again later (or even later than later).
+
+Now 'pdsh -w netbooted[1-2] cat /etc/hosts' command should show proper content on all compute nodes.
+
+Note: According to its name, 'virsh shutdown' does not shut down given VM. In order to shut it down, use 'virsh destroy' command on the host machine:
+```
+# virsh list --all
+ Id    Name                           State
+----------------------------------------------------
+  1    centos-master                  running
+  2    netbooted1                     running
+  3    netbooted2                     running
+ 
+# virsh destroy netbooted1
+Domain netbooted1 destroyed
+ 
+# virsh list --all
+ Id    Name                           State
+----------------------------------------------------
+  1    centos-master                  running
+ -     netbooted1                     shut off
+  3    netbooted2                     running
+ 
+#
+```
+Then you can use 'virsh start' command to start it again. Other useful command is 'virsh reset' which can be used to reboot the VM at any time.
+
+## Testing SLURM
+
+### Install required software on master node
+
+In order to build example workload, we need compilers and MPI implementation (e.g. openmpi) in your _master node_:
+```
+[root@centos-master ~]# yum -y install gnu-compilers-ohpc
+.
+.
+.
+Complete!
+[root@centos-master ~]# yum -y install openmpi-gnu-ohpc
+.
+.
+.
+Complete!
+[root@centos-master ~]#
+```
+
+### Enable and start SLURM and munge services on master and compute nodes
+
+In your _master node_ console type:
+```
+[root@centos-master ~]# systemctl enable munge.service
+[root@centos-master ~]# systemctl enable slurmctld.service
+Created symlink from /etc/systemd/system/multi-user.target.wants/slurmctld.service to /usr/lib/systemd/system/slurmctld.service.
+[root@centos-master ~]# systemctl start munge.service
+[root@centos-master ~]# systemctl start slurmctld.service
+[root@centos-master ~]# pdsh -w netbooted[1-2] systemctl start slurmd.service
+[root@centos-master ~]# pdsh -w netbooted[1-2] systemctl status slurmd.service
+netbooted2: â slurmd.service - Slurm node daemon
+netbooted2:    Loaded: loaded (/usr/lib/systemd/system/slurmd.service; disabled; vendor preset: disabled)
+netbooted2:    Active: active (running) since Fri 2017-05-26 17:12:11 BST; 24s ago
+netbooted2:   Process: 4222 ExecStart=/usr/sbin/slurmd $SLURMD_OPTIONS (code=exited, status=0/SUCCESS)
+netbooted2:  Main PID: 4224 (slurmd)
+netbooted2:    CGroup: /system.slice/slurmd.service
+netbooted2:            ââ4224 /usr/sbin/slurmd
+netbooted2:
+netbooted2: May 26 17:12:01 netbooted2 systemd[1]: Starting Slurm node daemon...
+netbooted2: May 26 17:12:11 netbooted2 systemd[1]: PID file /var/run/slurmd.pid not readable (yet?) after start.
+netbooted2: May 26 17:12:11 netbooted2 systemd[1]: Started Slurm node daemon.
+netbooted1: â slurmd.service - Slurm node daemon
+netbooted1:    Loaded: loaded (/usr/lib/systemd/system/slurmd.service; disabled; vendor preset: disabled)
+netbooted1:    Active: active (running) since Fri 2017-05-26 17:12:11 BST; 24s ago
+netbooted1:   Process: 4366 ExecStart=/usr/sbin/slurmd $SLURMD_OPTIONS (code=exited, status=0/SUCCESS)
+netbooted1:  Main PID: 4368 (slurmd)
+netbooted1:    CGroup: /system.slice/slurmd.service
+netbooted1:            ââ4368 /usr/sbin/slurmd
+netbooted1:
+netbooted1: May 26 17:12:01 netbooted1 systemd[1]: Starting Slurm node daemon...
+netbooted1: May 26 17:12:11 netbooted1 systemd[1]: PID file /var/run/slurmd.pid not readable (yet?) after start.
+netbooted1: May 26 17:12:11 netbooted1 systemd[1]: Started Slurm node daemon.
+[root@centos-master ~]#
+```
+
+### Prepare and schedule the workload
+
+Create user 'test' for whom the job should be scheduled (and propagate it across the compute nodes):
+```
+[root@centos-master ~]# useradd -m test
+[root@centos-master ~]# wwsh file resync passwd shadow group
+ERROR:  Could not locate Warewulf's internal ldlinux.e32! Things might be broken!
+ERROR:  Could not locate Warewulf's internal ldlinux.e64! Things might be broken!
+ERROR:  Could not locate Warewulf's internal syslinux64.efi! Things might be broken!
+ERROR:  Could not locate Warewulf's internal syslinux32.efi! Things might be broken!
+[root@centos-master ~]# pdsh -w netbooted[1-2] /warewulf/bin/wwgetfiles
+[root@centos-master ~]#
+```
+
+Note: Once again, there's a chance that you run 'wwgetfiles' command at the same time when synchronization is done on client nodes:
+```
+[root@centos-master ~]# pdsh -w netbooted[1-2] /warewulf/bin/wwgetfiles
+netbooted1: ERROR: wwgetfiles already running
+pdsh@centos-master: netbooted1: ssh exited with exit code 1
+netbooted2: ERROR: wwgetfiles already running
+pdsh@centos-master: netbooted2: ssh exited with exit code 1
+[root@centos-master ~]#
+```
+Don't worry about that, just try again later (or even later than later).
+
+As the user 'test', compile and schedule example workload:
+```
+[root@centos-master ~]# su - test
+Configuring SSH for cluster access
+[test@centos-master ~]$ cat /opt/ohpc/pub/examples/mpi/hello.c
+#include "mpi.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+ 
+int main(int argc, char *argv[])
+{
+  int num_procs, num_local;
+  char mach_name[MPI_MAX_PROCESSOR_NAME];
+  int mach_len;
+ 
+  MPI_Init (&argc,&argv);
+  MPI_Comm_size (MPI_COMM_WORLD, &num_procs);
+  MPI_Comm_rank (MPI_COMM_WORLD, &num_local);
+  MPI_Get_processor_name(mach_name,&mach_len);
+ 
+  MPI_Barrier(MPI_COMM_WORLD);
+ 
+  if(num_local == 0)
+      printf("\n Hello, world (%i procs total)\n",num_procs);
+ 
+  MPI_Barrier(MPI_COMM_WORLD);
+ 
+  printf("    --> Process # %3i of %3i is alive. -> %s\n",
+   num_local,num_procs,mach_name);
+ 
+  MPI_Finalize();
+  return 0;
+}
+[test@centos-master ~]$ module load prun
+[test@centos-master ~]$ module load gnu
+[test@centos-master ~]$ module load openmpi
+[test@centos-master ~]$ mpicc -O3 -o hello /opt/ohpc/pub/examples/mpi/hello.c
+[test@centos-master ~]$ srun -n 4 -N 2 --pty /bin/bash
+[test@netbooted1 ~]$ ls -1
+hello
+[test@netbooted1 ~]$ prun ./hello
+[prun] Master compute host = netbooted1
+[prun] Resource manager = slurm
+[prun] Launch cmd = mpirun ./hello
+ 
+ Hello, world (4 procs total)
+    --> Process #   0 of   4 is alive. -> netbooted1
+    --> Process #   1 of   4 is alive. -> netbooted1
+    --> Process #   3 of   4 is alive. -> netbooted2
+    --> Process #   2 of   4 is alive. -> netbooted2
+[test@netbooted1 ~]$ exit
+[test@centos-master ~]$ logout
+[test@centos-master ~]#
+```
+The 'Hello world' test completed, our single host cluster is up and running.
