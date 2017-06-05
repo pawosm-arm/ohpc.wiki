@@ -638,7 +638,7 @@ Now, let's shut it down so one more network interface could be added:
 [ 8383.573034] reboot: Power down
 #
 ```
-Now, we're back in the host system shell.
+Now, we're back in the _host system_ shell.
 
 Let's see what VM's are installed, _centos-master_ should be on the list and it should be shut off:
 ```
